@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>칩 머지 — Si → AGI</title>
+<meta name="description" content="실리콘(Si)에서 AGI까지 11단계 반도체 칩을 진화시키는 4×4 머지 퍼즐 게임">
+<meta property="og:title" content="칩 머지 — Si → AGI">
+<meta property="og:description" content="상하좌우로 밀어 같은 칩을 합쳐 보세요! 콤보·레이저·스킨 3종·도감 포함.">
+<meta name="theme-color" content="#0d1815">
+<link rel="manifest" href="manifest.json">
+<script src="ads-hook.js"></script>
+
+<style>
+/*
+  Three worlds this game could be:
+  1. A sunlit wooden abacus on a kitchen table (warm oak, ivory beads, bright daylight)
+  2. A matte green semiconductor PCB workbench under a soft desk lamp (deep PCB green #0d1815, fine gold traces, glowing IC chip tiles)
+  3. A glossy arcade coin-pusher cabinet at night (hot magenta neon, chrome rails, black glass)
+
+  Chosen: #2 as default (plus toggleable Cleanroom Blue #light and Neon Arcade #dark skins so players can personalize their board).
+  Ground: #0d1815 (matte PCB solder mask) with subtle radial lighting and delicate copper trace grid.
+  Layout: full-bleed centered game mat — compact score bar, evolution strip, tactile 4x4 socket grid, Undo/Laser tools, plus Codex & Skin modals.
+*/
+
+:root, [data-skin="pcb"] {
+  --bg: #0d1815;
+  --bg-glow: #163029;
+  --board: #09110f;
+  --board-border: #234239;
+  --slot: #13231f;
+  --trace: rgba(105, 196, 162, 0.08);
+  --text: #eef6f3;
+  --muted: #84a59a;
+  --gold: #f6c453;
+  --teal: #34d399;
+  --danger: #fb7185;
+  --btn: #172b25;
+  --btn-border: #2b4f44;
+  --overlay-bg: rgba(8, 15, 13, 0.9);
+  --radius: 18px;
+  --gap: 9px;
+}
+
+[data-skin="cleanroom"] {
+  --bg: #eaf2f8;
+  --bg-glow: #ffffff;
+  --board: #d2e2ef;
+  --board-border: #a6c3dc;
+  --slot: #e4eef7;
+  --trace: rgba(24, 92, 156, 0.08);
+  --text: #0f2537;
+  --muted: #4b6b84;
+  --gold: #d97706;
+  --teal: #0284c7;
+  --danger: #e11d48;
+  --btn: #f5f9fc;
+  --btn-border: #b8cfe2;
+  --overlay-bg: rgba(234, 242, 248, 0.93);
+}
+
+[data-skin="neon"] {
+  --bg: #100d1d;
+  --bg-glow: #2a1852;
+  --board: #0a0714;
+  --board-border: #3c2670;
+  --slot: #18112e;
+  --trace: rgba(167, 139, 250, 0.1);
+  --text: #f5f3ff;
+  --muted: #a392c7;
+  --gold: #facc15;
+  --teal: #22d3ee;
+  --danger: #f43f5e;
+  --btn: #1e1538;
+  --btn-border: #432b7a;
+  --overlay-bg: rgba(10, 7, 20, 0.92);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 50% 24%, var(--bg-glow) 0%, rgba(0, 0, 0, 0) 64%),
+    linear-gradient(var(--trace) 1px, transparent 1px),
+    linear-gradient(90deg, var(--trace) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(26px, calc(env(safe-area-inset-bottom) + 18px));
+  touch-action: pan-y;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.app {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font-family: "Do Hyeon", "Jua", Pretendard, sans-serif;
+  font-size: 27px;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.subtitle {
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: 11px;
+  color: var(--teal);
+  letter-spacing: 0.04em;
+}
+
+.icon-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  filter: brightness(1.1);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.stat-box {
+  background: var(--board);
+  border: 1px solid var(--board-border);
+  border-radius: 14px;
+  padding: 9px 13px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.stat-value {
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-box.best .stat-value {
+  color: var(--gold);
+}
+
+.evo-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 2px;
+  min-width: 0;
+  scrollbar-width: none;
+}
+.evo-strip::-webkit-scrollbar { display: none; }
+
+.evo-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.evo-pill.unlocked {
+  opacity: 1;
+  color: var(--text);
+}
+
+.evo-pill.current {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px rgba(246,196,83,0.35);
+  color: var(--gold);
+}
+
+.evo-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.board-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: var(--board);
+  border: 2px solid var(--board-border);
+  border-radius: var(--radius);
+  padding: var(--gap);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+  touch-action: none;
+}
+
+.board-wrap.zap-mode {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.3), 0 16px 36px rgba(0, 0, 0, 0.35);
+}
+
+.grid-bg, .tiles-layer {
+  position: absolute;
+  inset: var(--gap);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: var(--gap);
+}
+
+.slot {
+  background: var(--slot);
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.12);
+  position: relative;
+}
+
+.slot::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.16);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.tile-cell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.tile {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 800;
+  text-align: center;
+  cursor: default;
+  border: 1.5px solid rgba(255,255,255,0.22);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.24), 0 5px 12px rgba(0,0,0,0.26);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.tile::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.16);
+  pointer-events: none;
+}
+
+.board-wrap.zap-mode .tile {
+  cursor: pointer;
+  animation: wobble 0.45s ease-in-out infinite alternate;
+}
+
+.tile-code {
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: clamp(18px, 6.2vw, 25px);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tile-name {
+  font-size: clamp(10px, 2.8vw, 12px);
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.tile-val {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9px;
+  opacity: 0.7;
+  position: absolute;
+  bottom: 5px;
+  right: 7px;
+}
+
+.tier-1  { background: linear-gradient(145deg, #d7e0dc, #aab8b3); color: #15211e; }
+.tier-2  { background: linear-gradient(145deg, #a7f3d0, #5eead4); color: #0b2922; }
+.tier-3  { background: linear-gradient(145deg, #60a5fa, #2563eb); color: #f8fafc; }
+.tier-4  { background: linear-gradient(145deg, #38bdf8, #0284c7); color: #f8fafc; }
+.tier-5  { background: linear-gradient(145deg, #818cf8, #4f46e5); color: #f8fafc; }
+.tier-6  { background: linear-gradient(145deg, #c084fc, #7e22ce); color: #faf5ff; }
+.tier-7  { background: linear-gradient(145deg, #f472b6, #db2777); color: #fff1f2; }
+.tier-8  { background: linear-gradient(145deg, #fb923c, #ea580c); color: #fff7ed; }
+.tier-9  { background: linear-gradient(145deg, #fbbf24, #d97706); color: #1c1204; }
+.tier-10 { background: linear-gradient(145deg, #fde047, #f59e0b); color: #1c1204; box-shadow: 0 0 18px rgba(251,191,36,0.45), inset 0 2px 0 rgba(255,255,255,0.45); }
+.tier-11 { background: linear-gradient(145deg, #fef08a, #34d399 55%, #38bdf8); color: #06211c; box-shadow: 0 0 22px rgba(52,211,153,0.55), inset 0 2px 0 rgba(255,255,255,0.6); }
+
+.tile.spawn { animation: popIn 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.tile.merged { animation: mergePulse 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.35); }
+
+@keyframes popIn { 0% { transform: scale(0.45); opacity: 0.2; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes mergePulse { 0% { transform: scale(1); } 45% { transform: scale(1.16); filter: brightness(1.18); } 100% { transform: scale(1); } }
+@keyframes wobble { 0% { transform: rotate(-1.6deg) scale(0.98); } 100% { transform: rotate(1.6deg) scale(0.98); } }
+
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+.float-score {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, 0);
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--gold);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.55);
+  animation: floatUp 0.72s ease-out forwards;
+  white-space: nowrap;
+}
+.float-score.combo { top: 32%; font-size: 16px; color: var(--teal); }
+@keyframes floatUp { 0% { transform: translate(-50%, 6px) scale(0.9); opacity: 1; } 100% { transform: translate(-50%, -44px) scale(1.08); opacity: 0; } }
+
+.tools {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 9px;
+}
+
+.tool-btn {
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--btn-border);
+  background: var(--btn);
+  color: var(--text);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+.tool-btn:active:not(:disabled) { transform: scale(0.96); }
+.tool-btn:disabled { opacity: 0.48; cursor: default; }
+.tool-btn.ready { border-color: var(--danger); box-shadow: 0 0 12px rgba(251,113,133,0.25); }
+.tool-btn.active { border-color: var(--gold); }
+
+.tool-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+}
+.tool-sub { font-size: 11px; color: var(--muted); }
+.charge-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(128,128,128,0.22);
+  overflow: hidden;
+  margin-top: 2px;
+}
+.charge-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--teal), var(--gold), var(--danger));
+  transition: width 0.25s ease;
+}
+
+.hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* Overlays */
+.overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding: 20px;
+  text-align: center;
+  z-index: 10;
+}
+.overlay.show { display: flex; }
+.ov-title { font-family: "Do Hyeon", Pretendard, sans-serif; font-size: 28px; color: var(--text); }
+.ov-score { font-family: "JetBrains Mono", monospace; font-size: 24px; font-weight: 800; color: var(--gold); }
+.ov-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.ov-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 2px; }
+
+.primary-btn, .ghost-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.primary-btn:active, .ghost-btn:active { transform: scale(0.96); }
+.primary-btn { background: var(--teal); color: #06211c; }
+.ghost-btn { background: var(--btn); border-color: var(--btn-border); color: var(--text); }
+
+/* Sheet Modal (Codex & Skin) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+  padding: 16px 12px max(18px, env(safe-area-inset-bottom));
+}
+.modal-backdrop.show { display: flex; }
+.modal-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: 82vh;
+  overflow-y: auto;
+  background: var(--board);
+  border: 1px solid var(--board-border);
+  border-radius: 20px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-title {
+  font-family: "Do Hyeon", Pretendard, sans-serif;
+  font-size: 22px;
+}
+.codex-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.mini-stat {
+  background: var(--btn);
+  border: 1px solid var(--btn-border);
+  border-radius: 12px;
+  padding: 8px;
+  text-align: center;
+}
+.mini-stat strong {
+  display: block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 16px;
+  color: var(--gold);
+}
+.mini-stat span { font-size: 11px; color: var(--muted); }
+.codex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.codex-item {
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+  border: 1px solid var(--btn-border);
+  background: var(--slot);
+  opacity: 0.45;
+}
+.codex-item.unlocked { opacity: 1; }
+.codex-item .c-code { font-family: "JetBrains Mono", monospace; font-weight: 800; font-size: 15px; }
+.codex-item .c-name { font-size: 11px; font-weight: 600; margin-top: 2px; }
+.codex-item .c-val { font-family: "JetBrains Mono", monospace; font-size: 10px; opacity: 0.72; }
+
+.skin-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.skin-option {
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1.5px solid var(--btn-border);
+  background: var(--btn);
+  color: var(--text);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.skin-option.active {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+.skin-swatch {
+  display: flex;
+  gap: 4px;
+}
+.skin-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: block;
+}
+
+.share-box {
+  width: 100%;
+  background: var(--btn);
+  border: 1px solid var(--btn-border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: "JetBrains Mono", Pretendard, monospace;
+  font-size: 11px;
+  padding: 8px;
+  resize: none;
+  display: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.share-box.show { display: block; }
+
+.footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 2px 0;
+}
+.footer-note a { color: var(--teal); text-decoration: none; font-weight: 600; }
+
+@media (min-width: 720px) {
+  body { justify-content: center; }
+  .app { max-width: 480px; }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="title">칩 머지</div>
+      <div class="subtitle">Si → AGI · 4×4 CIRCUIT</div>
+    </div>
+    <div class="icon-actions">
+      <button class="icon-btn" id="codexBtn" type="button" aria-label="칩 도감">📖</button>
+      <button class="icon-btn" id="skinBtn" type="button" aria-label="스킨 변경">🎨</button>
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="소리 켜기/끄기">🔊</button>
+      <button class="icon-btn" id="restartBtn" type="button" aria-label="새 게임">↻</button>
+    </div>
+  </header>
+
+  <section class="stats" aria-label="점수">
+    <div class="stat-box">
+      <span class="stat-label">점수</span>
+      <span class="stat-value" id="scoreEl">0</span>
+    </div>
+    <div class="stat-box best">
+      <span class="stat-label">최고</span>
+      <span class="stat-value" id="bestEl">0</span>
+    </div>
+  </section>
+
+  <nav class="evo-strip" id="evoStrip" aria-label="칩 진화 단계"></nav>
+
+  <section class="board-wrap" id="boardWrap" aria-label="게임 보드">
+    <div class="grid-bg" id="gridBg"></div>
+    <div class="tiles-layer" id="tilesLayer"></div>
+    <div class="fx-layer" id="fxLayer"></div>
+
+    <div class="overlay" id="overlay">
+      <div class="ov-title" id="ovTitle">회로 과부하</div>
+      <div class="ov-score" id="ovScore">0</div>
+      <div class="ov-desc" id="ovDesc">더 이상 합칠 수 있는 칩이 없어요.</div>
+      <textarea class="share-box" id="shareBox" rows="5" readonly></textarea>
+      <div class="ov-actions">
+        <button class="ghost-btn" id="ovShareBtn" type="button">📤 결과 복사</button>
+        <button class="ghost-btn" id="ovKeepBtn" type="button" style="display:none">계속하기</button>
+        <button class="primary-btn" id="ovRetryBtn" type="button">한 판 더</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="confirmOverlay">
+      <div class="ov-title">새 판 시작?</div>
+      <div class="ov-desc">현재 진행 중인 보드가 초기화돼요.</div>
+      <div class="ov-actions">
+        <button class="ghost-btn" id="confirmNoBtn" type="button">취소</button>
+        <button class="primary-btn" id="confirmYesBtn" type="button">초기화</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="tools" aria-label="보조 도구">
+    <button class="tool-btn" id="undoBtn" type="button" disabled>
+      <div class="tool-top">
+        <span>↩ 되돌리기</span>
+        <span id="undoCountEl">1</span>
+      </div>
+      <span class="tool-sub">새 칩 달성 시 +1 충전</span>
+    </button>
+
+    <button class="tool-btn" id="zapBtn" type="button" disabled>
+      <div class="tool-top">
+        <span>⚡ 칩 제거 레이저</span>
+        <span id="zapPctEl">0%</span>
+      </div>
+      <div class="charge-bar"><div class="charge-fill" id="chargeFill"></div></div>
+    </button>
+  </section>
+
+  <p class="hint" id="hintEl">보드를 상하좌우로 밀어 같은 칩을 합쳐 보세요!</p>
+
+  <div class="footer-note">
+    <span id="playsEl">플레이 0회</span>
+    <a href="prompt:칩 머지 새 기능 해봤어! 더 손볼 데 있어">피클에게 피드백 보내기 →</a>
+  </div>
+</main>
+
+<!-- Codex Modal -->
+<div class="modal-backdrop" id="codexModal">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div class="modal-title">📖 칩 도감 · 내 기록</div>
+      <button class="icon-btn" id="codexCloseBtn" type="button">✕</button>
+    </div>
+    <div class="codex-stats">
+      <div class="mini-stat"><strong id="stPlays">0</strong><span>총 플레이</span></div>
+      <div class="mini-stat"><strong id="stMerges">0</strong><span>누적 합성</span></div>
+      <div class="mini-stat"><strong id="stCombo">0</strong><span>최고 콤보</span></div>
+    </div>
+    <div class="codex-grid" id="codexGrid"></div>
+  </div>
+</div>
+
+<!-- Skin Modal -->
+<div class="modal-backdrop" id="skinModal">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div class="modal-title">🎨 보드 스킨</div>
+      <button class="icon-btn" id="skinCloseBtn" type="button">✕</button>
+    </div>
+    <div class="skin-list">
+      <button class="skin-option" data-set-skin="pcb" type="button">
+        <span>🟢 그린 PCB (기본)</span>
+        <span class="skin-swatch"><i style="background:#0d1815"></i><i style="background:#34d399"></i><i style="background:#f6c453"></i></span>
+      </button>
+      <button class="skin-option" data-set-skin="cleanroom" type="button">
+        <span>💎 클린룸 블루 (라이트)</span>
+        <span class="skin-swatch"><i style="background:#eaf2f8"></i><i style="background:#0284c7"></i><i style="background:#d97706"></i></span>
+      </button>
+      <button class="skin-option" data-set-skin="neon" type="button">
+        <span>🟣 네온 아케이드 (다크)</span>
+        <span class="skin-swatch"><i style="background:#100d1d"></i><i style="background:#22d3ee"></i><i style="background:#c084fc"></i></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SIZE = 4;
+  const TIERS = [
+    { tier: 1,  code: 'Si',  name: '실리콘',   val: 2,    emoji: '▫️' },
+    { tier: 2,  code: 'WF',  name: '웨이퍼',   val: 4,    emoji: '🩵' },
+    { tier: 3,  code: 'DI',  name: '다이오드', val: 8,    emoji: '🔵' },
+    { tier: 4,  code: 'TR',  name: '트랜지스터', val: 16, emoji: '💠' },
+    { tier: 5,  code: 'LG',  name: '로직',     val: 32,   emoji: '🔷' },
+    { tier: 6,  code: 'DR',  name: 'DRAM',     val: 64,   emoji: '🟣' },
+    { tier: 7,  code: 'CP',  name: 'CPU',      val: 128,  emoji: '🩷' },
+    { tier: 8,  code: 'GP',  name: 'GPU',      val: 256,  emoji: '🟠' },
+    { tier: 9,  code: 'NP',  name: 'NPU',      val: 512,  emoji: '🟡' },
+    { tier: 10, code: 'QT',  name: '퀀텀',     val: 1024, emoji: '⭐' },
+    { tier: 11, code: 'AGI', name: '초지능',   val: 2048, emoji: '👑' }
+  ];
+
+  // Individual localStorage keys (backwards compatible with v1)
+  const K_BEST  = 'chip_merge_best';
+  const K_MAX   = 'chip_merge_max_tier';
+  const K_PLAY  = 'chip_merge_plays';
+  const K_SND   = 'chip_merge_sound';
+  const K_SAVE  = 'chip_merge_save';
+  const K_SKIN  = 'chip_merge_skin';
+  const K_MERGE = 'chip_merge_merges';
+  const K_COMBO = 'chip_merge_max_combo';
+
+  const safeGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
+  const safeSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+
+  let bestScore   = parseInt(safeGet(K_BEST, '0'), 10) || 0;
+  let maxTierEver = parseInt(safeGet(K_MAX, '1'), 10) || 1;
+  let totalPlays  = parseInt(safeGet(K_PLAY, '0'), 10) || 0;
+  let totalMerges = parseInt(safeGet(K_MERGE, '0'), 10) || 0;
+  let maxCombo    = parseInt(safeGet(K_COMBO, '0'), 10) || 0;
+  let soundOn     = safeGet(K_SND, '1') !== '0';
+  let skin        = safeGet(K_SKIN, 'pcb');
+
+  let board = emptyBoard();
+  let score = 0;
+  let runMaxTier = 1;
+  let undos = 1;
+  let zapCharge = 0;
+  let zapMode = false;
+  let prevState = null;
+  let combo = 0;
+  let wonShown = false;
+  let gameOver = false;
+  let spawnedCells = new Set();
+  let mergedCells = new Set();
+
+  // DOM
+  const gridBg = document.getElementById('gridBg');
+  const tilesLayer = document.getElementById('tilesLayer');
+  const fxLayer = document.getElementById('fxLayer');
+  const boardWrap = document.getElementById('boardWrap');
+  const scoreEl = document.getElementById('scoreEl');
+  const bestEl = document.getElementById('bestEl');
+  const evoStrip = document.getElementById('evoStrip');
+  const undoBtn = document.getElementById('undoBtn');
+  const undoCountEl = document.getElementById('undoCountEl');
+  const zapBtn = document.getElementById('zapBtn');
+  const zapPctEl = document.getElementById('zapPctEl');
+  const chargeFill = document.getElementById('chargeFill');
+  const hintEl = document.getElementById('hintEl');
+  const soundBtn = document.getElementById('soundBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const playsEl = document.getElementById('playsEl');
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ovTitle');
+  const ovScore = document.getElementById('ovScore');
+  const ovDesc = document.getElementById('ovDesc');
+  const ovKeepBtn = document.getElementById('ovKeepBtn');
+  const ovRetryBtn = document.getElementById('ovRetryBtn');
+  const ovShareBtn = document.getElementById('ovShareBtn');
+  const shareBox = document.getElementById('shareBox');
+  const confirmOverlay = document.getElementById('confirmOverlay');
+  const confirmNoBtn = document.getElementById('confirmNoBtn');
+  const confirmYesBtn = document.getElementById('confirmYesBtn');
+  const codexBtn = document.getElementById('codexBtn');
+  const codexModal = document.getElementById('codexModal');
+  const codexCloseBtn = document.getElementById('codexCloseBtn');
+  const codexGrid = document.getElementById('codexGrid');
+  const skinBtn = document.getElementById('skinBtn');
+  const skinModal = document.getElementById('skinModal');
+  const skinCloseBtn = document.getElementById('skinCloseBtn');
+
+  function applySkin(s) {
+    skin = s;
+    document.documentElement.setAttribute('data-skin', skin);
+    document.querySelectorAll('.skin-option').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.setSkin === skin);
+    });
+  }
+  applySkin(skin);
+
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const s = document.createElement('div');
+    s.className = 'slot';
+    gridBg.appendChild(s);
+  }
+
+  // Audio + haptics
+  let audioCtx = null;
+  function vibrate(ms) {
+    try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
+  }
+  function tone(freq, dur = 0.08, type = 'triangle', gain = 0.08, slideTo = null) {
+    if (!soundOn) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(gain, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch {}
+  }
+  function playMergeSound(tier, c) {
+    const base = 240 + tier * 42 + Math.min(c, 5) * 18;
+    tone(base, 0.09, 'triangle', 0.09, base * 1.25);
+    if (tier >= 7) {
+      setTimeout(() => tone(base * 1.5, 0.12, 'sine', 0.06), 45);
+    }
+  }
+
+  function emptyBoard() { return Array.from({ length: SIZE }, () => Array(SIZE).fill(0)); }
+  function cloneBoard(b) { return b.map(r => r.slice()); }
+  function tierInfo(t) {
+    if (t <= TIERS.length) return TIERS[t - 1];
+    return { tier: t, code: 'Q' + t, name: '초월', val: Math.pow(2, t), emoji: '✨' };
+  }
+  function getTierAccent(t) {
+    return ['#cbd5e1','#5eead4','#60a5fa','#38bdf8','#818cf8','#c084fc','#f472b6','#fb923c','#fbbf24','#fde047','#34d399'][(t - 1) % 11];
+  }
+
+  function spawnTile() {
+    const empties = [];
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r][c] === 0) empties.push([r, c]);
+    if (!empties.length) return false;
+    const [r, c] = empties[Math.floor(Math.random() * empties.length)];
+    board[r][c] = Math.random() < 0.88 ? 1 : 2;
+    spawnedCells.add(`${r},${c}`);
+    return true;
+  }
+
+  function saveRun() {
+    safeSet(K_SAVE, JSON.stringify({ board, score, runMaxTier, undos, zapCharge, wonShown, gameOver }));
+  }
+  function loadRun() {
+    const raw = safeGet(K_SAVE, '');
+    if (!raw) return false;
+    try {
+      const s = JSON.parse(raw);
+      if (!Array.isArray(s.board) || s.board.length !== SIZE) return false;
+      board = s.board;
+      score = s.score || 0;
+      runMaxTier = s.runMaxTier || 1;
+      undos = typeof s.undos === 'number' ? s.undos : 1;
+      zapCharge = typeof s.zapCharge === 'number' ? s.zapCharge : 0;
+      wonShown = !!s.wonShown;
+      gameOver = !!s.gameOver;
+      return true;
+    } catch { return false; }
+  }
+
+  function newGame(countPlay = true) {
+    board = emptyBoard();
+    score = 0; runMaxTier = 1; undos = 1; zapCharge = 0;
+    zapMode = false; prevState = null; combo = 0; wonShown = false; gameOver = false;
+    spawnedCells.clear(); mergedCells.clear();
+    overlay.classList.remove('show');
+    confirmOverlay.classList.remove('show');
+    shareBox.classList.remove('show');
+    spawnTile(); spawnTile();
+    if (countPlay) { totalPlays += 1; safeSet(K_PLAY, totalPlays); }
+    hintEl.textContent = '보드를 상하좌우로 밀어 같은 칩을 합쳐 보세요!';
+    render(); saveRun();
+  }
+
+  function renderEvo() {
+    evoStrip.innerHTML = '';
+    TIERS.forEach(info => {
+      const pill = document.createElement('div');
+      pill.className = 'evo-pill' + (info.tier <= maxTierEver ? ' unlocked' : '') + (info.tier === runMaxTier ? ' current' : '');
+      const dot = document.createElement('span');
+      dot.className = 'evo-dot';
+      dot.style.background = getTierAccent(info.tier);
+      pill.appendChild(dot);
+      pill.appendChild(document.createTextNode(info.name));
+      evoStrip.appendChild(pill);
+    });
+  }
+
+  function renderCodex() {
+    document.getElementById('stPlays').textContent = totalPlays.toLocaleString();
+    document.getElementById('stMerges').textContent = totalMerges.toLocaleString();
+    document.getElementById('stCombo').textContent = `x${maxCombo}`;
+    codexGrid.innerHTML = '';
+    TIERS.forEach(info => {
+      const unlocked = info.tier <= maxTierEver;
+      const item = document.createElement('div');
+      item.className = 'codex-item' + (unlocked ? ` unlocked tier-${info.tier}` : '');
+      item.innerHTML = `
+        <div class="c-code">${unlocked ? info.code : '??'}</div>
+        <div class="c-name">${unlocked ? info.name : '미발견'}</div>
+        <div class="c-val">${info.val}</div>
+      `;
+      codexGrid.appendChild(item);
+    });
+  }
+
+  function buildShareText() {
+    const grid = board.map(row => row.map(t => t === 0 ? '⬛' : tierInfo(t).emoji).join('')).join('\n');
+    const top = tierInfo(runMaxTier);
+    return `🧩 칩 머지 ${score.toLocaleString()}점!\n최고 칩: ${top.name} (${top.code})\n${grid}`;
+  }
+
+  function render() {
+    scoreEl.textContent = score.toLocaleString();
+    bestEl.textContent = bestScore.toLocaleString();
+    playsEl.textContent = `플레이 ${totalPlays}회`;
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+
+    undoCountEl.textContent = undos;
+    undoBtn.disabled = !(prevState && undos > 0 && !gameOver);
+
+    const pct = Math.min(100, Math.round(zapCharge));
+    zapPctEl.textContent = zapMode ? '선택!' : `${pct}%`;
+    chargeFill.style.width = `${pct}%`;
+    zapBtn.disabled = pct < 100 || gameOver;
+    zapBtn.classList.toggle('ready', pct >= 100 && !zapMode && !gameOver);
+    zapBtn.classList.toggle('active', zapMode);
+    boardWrap.classList.toggle('zap-mode', zapMode);
+
+    renderEvo();
+
+    tilesLayer.innerHTML = '';
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'tile-cell';
+        const t = board[r][c];
+        if (t > 0) {
+          const info = tierInfo(t);
+          const el = document.createElement('div');
+          el.className = `tile tier-${Math.min(t, 11)}`;
+          const key = `${r},${c}`;
+          if (spawnedCells.has(key)) el.classList.add('spawn');
+          if (mergedCells.has(key)) el.classList.add('merged');
+          el.innerHTML = `<span class="tile-code">${info.code}</span><span class="tile-name">${info.name}</span><span class="tile-val">${info.val}</span>`;
+          el.addEventListener('click', () => onTileClick(r, c));
+          cell.appendChild(el);
+        }
+        tilesLayer.appendChild(cell);
+      }
+    }
+    spawnedCells.clear(); mergedCells.clear();
+
+    if (gameOver) {
+      ovTitle.textContent = '회로 과부하';
+      ovScore.textContent = score.toLocaleString() + '점';
+      ovDesc.textContent = `이번 판 최고 칩: ${tierInfo(runMaxTier).name} (${tierInfo(runMaxTier).code})`;
+      ovKeepBtn.style.display = 'none';
+      overlay.classList.add('show');
+    }
+  }
+
+  function showToast(text, isCombo = false) {
+    const el = document.createElement('div');
+    el.className = 'float-score' + (isCombo ? ' combo' : '');
+    el.textContent = text;
+    fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 750);
+  }
+
+  function onTileClick(r, c) {
+    if (!zapMode || board[r][c] === 0) return;
+    prevState = { board: cloneBoard(board), score, runMaxTier, undos, zapCharge };
+    board[r][c] = 0; zapCharge = 0; zapMode = false;
+    tone(520, 0.14, 'sawtooth', 0.08, 120);
+    vibrate(25);
+    showToast('ZAP! ⚡', true);
+    hintEl.textContent = '칩 하나를 제거했어요! 계속 합쳐 보세요.';
+    render(); saveRun();
+  }
+
+  function slideLine(line) {
+    const nonZero = line.filter(v => v !== 0);
+    const out = []; const mergedIndices = []; let gained = 0; let maxT = 0; let i = 0;
+    while (i < nonZero.length) {
+      if (i + 1 < nonZero.length && nonZero[i] === nonZero[i + 1]) {
+        const nextT = nonZero[i] + 1;
+        out.push(nextT); mergedIndices.push(out.length - 1);
+        gained += Math.pow(2, nextT);
+        if (nextT > maxT) maxT = nextT;
+        i += 2;
+      } else { out.push(nonZero[i]); i += 1; }
+    }
+    while (out.length < SIZE) out.push(0);
+    return { out, mergedIndices, gained, maxT };
+  }
+
+  function canMove() {
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      if (board[r][c] === 0) return true;
+      if (r + 1 < SIZE && board[r][c] === board[r + 1][c]) return true;
+      if (c + 1 < SIZE && board[r][c] === board[r][c + 1]) return true;
+    }
+    return false;
+  }
+
+  function move(dir) {
+    if (gameOver || overlay.classList.contains('show') || confirmOverlay.classList.contains('show')) return;
+    if (codexModal.classList.contains('show') || skinModal.classList.contains('show')) return;
+    if (zapMode) { zapMode = false; hintEl.textContent = '레이저 모드 취소됐어요.'; }
+
+    const before = cloneBoard(board);
+    const beforeState = { board: cloneBoard(board), score, runMaxTier, undos, zapCharge };
+    let moved = false; let gainedTotal = 0; let highestMerge = 0; let mergeCount = 0;
+    mergedCells.clear();
+
+    if (dir === 'left' || dir === 'right') {
+      for (let r = 0; r < SIZE; r++) {
+        const row = dir === 'left' ? board[r].slice() : board[r].slice().reverse();
+        const { out, mergedIndices, gained, maxT } = slideLine(row);
+        const finalRow = dir === 'left' ? out : out.reverse();
+        for (let c = 0; c < SIZE; c++) { if (board[r][c] !== finalRow[c]) moved = true; board[r][c] = finalRow[c]; }
+        mergedIndices.forEach(idx => { mergedCells.add(`${r},${dir === 'left' ? idx : (SIZE - 1 - idx)}`); mergeCount++; });
+        gainedTotal += gained; if (maxT > highestMerge) highestMerge = maxT;
+      }
+    } else {
+      for (let c = 0; c < SIZE; c++) {
+        const col = []; for (let r = 0; r < SIZE; r++) col.push(board[r][c]);
+        const line = dir === 'up' ? col : col.slice().reverse();
+        const { out, mergedIndices, gained, maxT } = slideLine(line);
+        const finalCol = dir === 'up' ? out : out.reverse();
+        for (let r = 0; r < SIZE; r++) { if (board[r][c] !== finalCol[r]) moved = true; board[r][c] = finalCol[r]; }
+        mergedIndices.forEach(idx => { mergedCells.add(`${dir === 'up' ? idx : (SIZE - 1 - idx)},${c}`); mergeCount++; });
+        gainedTotal += gained; if (maxT > highestMerge) highestMerge = maxT;
+      }
+    }
+
+    if (!moved) { board = before; return; }
+    prevState = beforeState;
+
+    if (gainedTotal > 0) {
+      combo += 1;
+      totalMerges += mergeCount; safeSet(K_MERGE, totalMerges);
+      if (combo > maxCombo) { maxCombo = combo; safeSet(K_COMBO, maxCombo); }
+      const bonus = combo >= 2 ? Math.round(gainedTotal * 0.25 * (combo - 1)) : 0;
+      score += gainedTotal + bonus;
+      zapCharge = Math.min(100, zapCharge + mergeCount * 10);
+      playMergeSound(highestMerge, combo);
+      vibrate(12);
+      showToast(`+${gainedTotal + bonus}`);
+      if (combo >= 2) showToast(`COMBO x${combo}!`, true);
+      if (highestMerge > runMaxTier) {
+        runMaxTier = highestMerge;
+        undos = Math.min(3, undos + 1);
+        hintEl.textContent = `새 칩 달성: ${tierInfo(runMaxTier).name}! 되돌리기 +1`;
+      }
+      if (runMaxTier > maxTierEver) { maxTierEver = runMaxTier; safeSet(K_MAX, maxTierEver); }
+      if (score > bestScore) { bestScore = score; safeSet(K_BEST, bestScore); }
+    } else {
+      combo = 0; tone(160, 0.04, 'sine', 0.03);
+    }
+
+    spawnTile();
+    if (runMaxTier >= 11 && !wonShown) {
+      wonShown = true;
+      ovTitle.textContent = '🎉 AGI 완성!';
+      ovScore.textContent = score.toLocaleString() + '점';
+      ovDesc.textContent = '초지능 칩까지 합쳤어요! 계속 도전할 수도 있어요.';
+      ovKeepBtn.style.display = 'inline-block';
+      overlay.classList.add('show');
+    } else if (!canMove()) {
+      gameOver = true;
+    }
+    render(); saveRun();
+  }
+
+  // Controls
+  undoBtn.addEventListener('click', () => {
+    if (!prevState || undos <= 0 || gameOver) return;
+    board = prevState.board; score = prevState.score; runMaxTier = prevState.runMaxTier; zapCharge = prevState.zapCharge;
+    undos = Math.max(0, undos - 1); prevState = null; zapMode = false;
+    tone(320, 0.08, 'sine', 0.06, 220); hintEl.textContent = '한 수 되돌렸어요!';
+    render(); saveRun();
+  });
+  zapBtn.addEventListener('click', () => {
+    if (zapCharge < 100 || gameOver) return;
+    zapMode = !zapMode;
+    hintEl.textContent = zapMode ? '제거할 칩을 탭하세요!' : '보드를 상하좌우로 밀어 합쳐 보세요!';
+    render();
+  });
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn; safeSet(K_SND, soundOn ? '1' : '0');
+    if (soundOn) tone(520, 0.06, 'triangle', 0.06);
+    render();
+  });
+  restartBtn.addEventListener('click', () => {
+    if (score === 0 && !gameOver) { newGame(true); return; }
+    confirmOverlay.classList.add('show');
+  });
+  confirmNoBtn.addEventListener('click', () => confirmOverlay.classList.remove('show'));
+  confirmYesBtn.addEventListener('click', () => newGame(true));
+  ovRetryBtn.addEventListener('click', () => newGame(true));
+  ovKeepBtn.addEventListener('click', () => { overlay.classList.remove('show'); render(); });
+
+  ovShareBtn.addEventListener('click', () => {
+    const txt = buildShareText();
+    shareBox.value = txt;
+    shareBox.classList.add('show');
+    shareBox.focus();
+    shareBox.select();
+    ovShareBtn.textContent = '👇 길게 눌러 복사';
+  });
+
+  // Modals
+  codexBtn.addEventListener('click', () => { renderCodex(); codexModal.classList.add('show'); });
+  codexCloseBtn.addEventListener('click', () => codexModal.classList.remove('show'));
+  codexModal.addEventListener('click', e => { if (e.target === codexModal) codexModal.classList.remove('show'); });
+
+  skinBtn.addEventListener('click', () => skinModal.classList.add('show'));
+  skinCloseBtn.addEventListener('click', () => skinModal.classList.remove('show'));
+  skinModal.addEventListener('click', e => { if (e.target === skinModal) skinModal.classList.remove('show'); });
+  document.querySelectorAll('.skin-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      applySkin(btn.dataset.setSkin);
+      safeSet(K_SKIN, skin);
+      tone(480, 0.06, 'triangle', 0.06);
+      skinModal.classList.remove('show');
+    });
+  });
+
+  // Swipe / Keys
+  let startX = 0, startY = 0, tracking = false;
+  function onStart(x, y) { if (zapMode) return; startX = x; startY = y; tracking = true; }
+  function onEnd(x, y) {
+    if (!tracking) return; tracking = false;
+    const dx = x - startX, dy = y - startY;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
+    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
+    else move(dy > 0 ? 'down' : 'up');
+  }
+  boardWrap.addEventListener('touchstart', e => { if (e.touches.length === 1) onStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  boardWrap.addEventListener('touchend', e => { if (e.changedTouches.length === 1) onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, { passive: true });
+  boardWrap.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+  window.addEventListener('mouseup', e => onEnd(e.clientX, e.clientY));
+  window.addEventListener('keydown', e => {
+    const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right', ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down' };
+    if (map[e.key]) { e.preventDefault(); move(map[e.key]); }
+  });
+
+  if (!loadRun()) newGame(true); else render();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+})();
+</script>
+</body>
+</html>

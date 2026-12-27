@@ -1,0 +1,11 @@
+{
+  "name": "칩 머지 — Si → AGI 머지 퍼즐",
+  "short_name": "칩 머지",
+  "description": "실리콘에서 AGI까지 11단계 반도체 칩을 합치는 4×4 머지 퍼즐 게임",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1815",
+  "theme_color": "#0d1815",
+  "lang": "ko"
+}
