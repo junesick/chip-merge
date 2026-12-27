@@ -3,14 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>칩 머지 — Si → AGI</title>
-<meta name="description" content="실리콘(Si)에서 AGI까지 11단계 반도체 칩을 진화시키는 4×4 머지 퍼즐 게임">
-<meta property="og:title" content="칩 머지 — Si → AGI">
-<meta property="og:description" content="상하좌우로 밀어 같은 칩을 합쳐 보세요! 콤보·레이저·스킨 3종·도감 포함.">
-<meta name="theme-color" content="#0d1815">
-<link rel="manifest" href="manifest.json">
-<script src="ads-hook.js"></script>
-
+<title>칩 머지</title>
 <style>
 /*
   Three worlds this game could be:
@@ -261,6 +254,83 @@ body {
   padding: var(--gap);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
   touch-action: none;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-wrap.dragging {
+  border-color: var(--accent);
+}
+
+.board-wrap.drag-up {
+  box-shadow: inset 0 10px 22px -6px rgba(74, 222, 128, 0.55), 0 16px 36px rgba(0, 0, 0, 0.28);
+}
+.board-wrap.drag-down {
+  box-shadow: inset 0 -10px 22px -6px rgba(74, 222, 128, 0.55), 0 16px 36px rgba(0, 0, 0, 0.28);
+}
+.board-wrap.drag-left {
+  box-shadow: inset 10px 0 22px -6px rgba(74, 222, 128, 0.55), 0 16px 36px rgba(0, 0, 0, 0.28);
+}
+.board-wrap.drag-right {
+  box-shadow: inset -10px 0 22px -6px rgba(74, 222, 128, 0.55), 0 16px 36px rgba(0, 0, 0, 0.28);
+}
+
+.board-wrap.shake {
+  animation: boardShake 0.2s ease;
+}
+
+@keyframes boardShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.drag-indicator {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.drag-indicator.show {
+  opacity: 1;
+}
+
+.drag-arrow {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 800;
+  color: #052e16;
+  background: rgba(74, 222, 128, 0.92);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(255, 255, 255, 0.45);
+  transform: scale(0.86);
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.drag-indicator.ready .drag-arrow {
+  transform: scale(1.06);
+  background: var(--accent);
+}
+
+.drag-arrow.up    { top: 10px; left: 50%; margin-left: -22px; }
+.drag-arrow.down  { bottom: 10px; left: 50%; margin-left: -22px; }
+.drag-arrow.left  { left: 10px; top: 50%; margin-top: -22px; }
+.drag-arrow.right { right: 10px; top: 50%; margin-top: -22px; }
+
+.tiles-layer {
+  transition: transform 0.08s ease-out;
 }
 
 .board-wrap.zap-mode {
@@ -663,6 +733,9 @@ body {
     <div class="grid-bg" id="gridBg"></div>
     <div class="tiles-layer" id="tilesLayer"></div>
     <div class="fx-layer" id="fxLayer"></div>
+    <div class="drag-indicator" id="dragIndicator" aria-hidden="true">
+      <div class="drag-arrow" id="dragArrow"></div>
+    </div>
 
     <div class="overlay" id="overlay">
       <div class="ov-title" id="ovTitle">회로 과부하</div>
@@ -1104,8 +1177,21 @@ body {
       }
     }
 
-    if (!moved) { board = before; return; }
+    if (!moved) {
+      board = before;
+      boardWrap.classList.remove('shake');
+      void boardWrap.offsetWidth;
+      boardWrap.classList.add('shake');
+      vibrate([10, 20, 10]);
+      tone(140, 0.06, 'sine', 0.045, 95);
+      return;
+    }
     prevState = beforeState;
+
+    if (gainedTotal === 0) {
+      vibrate(6);
+      tone(280, 0.035, 'triangle', 0.035, 330);
+    }
 
     if (gainedTotal > 0) {
       combo += 1;
@@ -1198,18 +1284,88 @@ body {
   });
 
   // Swipe / Keys
-  let startX = 0, startY = 0, tracking = false;
-  function onStart(x, y) { if (zapMode) return; startX = x; startY = y; tracking = true; }
+  const dragIndicator = document.getElementById('dragIndicator');
+  const dragArrow = document.getElementById('dragArrow');
+  const DIR_GLYPH = { up: '▲', down: '▼', left: '◀', right: '▶' };
+  let startX = 0, startY = 0, tracking = false, activeDir = null, lastReady = false;
+
+  function clearDragFX() {
+    boardWrap.classList.remove('dragging', 'drag-up', 'drag-down', 'drag-left', 'drag-right');
+    boardWrap.style.transform = '';
+    tilesLayer.style.transform = '';
+    if (dragIndicator) dragIndicator.classList.remove('show', 'ready');
+    activeDir = null;
+    lastReady = false;
+  }
+
+  function updateDragFX(dx, dy) {
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+    const dist = Math.max(absX, absY);
+    const nudgeX = Math.max(-10, Math.min(10, dx * 0.18));
+    const nudgeY = Math.max(-10, Math.min(10, dy * 0.18));
+    tilesLayer.style.transform = `translate3d(${nudgeX.toFixed(1)}px, ${nudgeY.toFixed(1)}px, 0)`;
+
+    if (dist < 10) {
+      boardWrap.classList.remove('drag-up', 'drag-down', 'drag-left', 'drag-right');
+      if (dragIndicator) dragIndicator.classList.remove('show', 'ready');
+      activeDir = null;
+      lastReady = false;
+      return;
+    }
+
+    const dir = absX > absY ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    const ready = dist >= 24;
+
+    if (dir !== activeDir) {
+      activeDir = dir;
+      boardWrap.classList.remove('drag-up', 'drag-down', 'drag-left', 'drag-right');
+      boardWrap.classList.add('drag-' + dir);
+      if (dragArrow) {
+        dragArrow.className = 'drag-arrow ' + dir;
+        dragArrow.textContent = DIR_GLYPH[dir];
+      }
+      if (dragIndicator) dragIndicator.classList.add('show');
+      vibrate(8);
+      tone(340, 0.022, 'sine', 0.028);
+    }
+
+    if (ready !== lastReady) {
+      lastReady = ready;
+      if (dragIndicator) dragIndicator.classList.toggle('ready', ready);
+      if (ready) {
+        vibrate(12);
+        tone(520, 0.025, 'triangle', 0.036);
+      }
+    }
+  }
+
+  function onStart(x, y) {
+    if (zapMode) return;
+    startX = x; startY = y; tracking = true;
+    boardWrap.classList.add('dragging');
+    boardWrap.style.transform = 'scale(0.992)';
+    vibrate(6);
+  }
+  function onMove(x, y) {
+    if (!tracking) return;
+    updateDragFX(x - startX, y - startY);
+  }
   function onEnd(x, y) {
-    if (!tracking) return; tracking = false;
+    if (!tracking) return;
+    tracking = false;
     const dx = x - startX, dy = y - startY;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
-    if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 'right' : 'left');
-    else move(dy > 0 ? 'down' : 'up');
+    const finalDir = activeDir;
+    clearDragFX();
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    move(finalDir || dir);
   }
   boardWrap.addEventListener('touchstart', e => { if (e.touches.length === 1) onStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  boardWrap.addEventListener('touchmove', e => { if (tracking && e.touches.length === 1) { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
   boardWrap.addEventListener('touchend', e => { if (e.changedTouches.length === 1) onEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, { passive: true });
+  boardWrap.addEventListener('touchcancel', () => { tracking = false; clearDragFX(); }, { passive: true });
   boardWrap.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+  window.addEventListener('mousemove', e => { if (tracking) onMove(e.clientX, e.clientY); });
   window.addEventListener('mouseup', e => onEnd(e.clientX, e.clientY));
   window.addEventListener('keydown', e => {
     const map = { ArrowLeft:'left', a:'left', A:'left', ArrowRight:'right', d:'right', D:'right', ArrowUp:'up', w:'up', W:'up', ArrowDown:'down', s:'down', S:'down' };
@@ -1217,10 +1373,6 @@ body {
   });
 
   if (!loadRun()) newGame(true); else render();
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
-}
 })();
 </script>
 </body>
