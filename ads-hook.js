@@ -1,23 +1,91 @@
 /**
- * Chip Merge Rewarded Ad / Monetization Hook
+ * Chip Merge — Capacitor AdMob Adapter (Banner + Rewarded)
  *
- * Replace `showRewardedAd(reason)` with your real SDK when shipping:
- * - Google AdMob (via Capacitor @capacitor-community/admob)
- * - Google AdSense / H5 Games Ads (web)
- * - Unity Ads / AppLovin MAX
+ * AdMob App ID (AndroidManifest.xml용):
+ *   ca-app-pub-2216723679537409~8785324952
  *
- * Recommended placements:
- *   1. 'undo_refill'  — 되돌리기 0개일 때 광고 보고 +1
- *   2. 'laser_charge' — 레이저 100% 즉시 충전
- *   3. 'continue_run' — 게임 오버 시 광고 보고 하위 칩 2개 제거 후 이어하기
+ * Ad Unit IDs:
+ *   - Banner (실제 발급됨):   ca-app-pub-2216723679537409/9140548177
+ *   - Rewarded (실제 발급됨): ca-app-pub-2216723679537409/7041356269
+ *
+ * 주의: 앱 출시·테스트 중에는 IS_TESTING = true로 두어 본인 광고 클릭 정지를 방지하세요.
  */
-window.ChipMergeAds = {
-  enabled: false, // Set to true after attaching your real ad unit ID
-  async showRewardedAd(reason) {
-    if (!this.enabled) {
-      return { rewarded: false, reason, mode: 'stub' };
-    }
-    // TODO: integrate AdMob / H5 Games Ads SDK here
-    return { rewarded: true, reason, mode: 'live' };
+(function () {
+  const ADMOB_APP_ID = 'ca-app-pub-2216723679537409~8785324952';
+  const TEST_BANNER_AD_ID = 'ca-app-pub-3940256099942544/6300978111';
+  const TEST_REWARDED_AD_ID = 'ca-app-pub-3940256099942544/5224354917';
+
+  const REAL_BANNER_AD_ID = 'ca-app-pub-2216723679537409/9140548177';
+  const REAL_REWARDED_AD_ID = 'ca-app-pub-2216723679537409/7041356269';
+
+  const IS_TESTING_BANNER = true; // 프로덕션 릴리스 때 false로 전환
+  const IS_TESTING_REWARDED = true; // 프로덕션 릴리스 때 false로 전환
+
+  let initialized = false;
+
+  function getPlugin() {
+    return window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob
+      ? window.Capacitor.Plugins.AdMob
+      : null;
   }
-};
+
+  async function ensureInit() {
+    if (initialized) return true;
+    const AdMob = getPlugin();
+    if (!AdMob) return false;
+    try {
+      await AdMob.initialize({
+        requestTrackingAuthorization: false,
+        testingDevices: [],
+        initializeForTesting: IS_TESTING_BANNER || IS_TESTING_REWARDED
+      });
+      initialized = true;
+      return true;
+    } catch (e) {
+      console.warn('AdMob init failed', e);
+      return false;
+    }
+  }
+
+  window.ChipMergeAds = {
+    appId: ADMOB_APP_ID,
+    bannerAdUnitId: REAL_BANNER_AD_ID,
+    rewardedAdUnitId: REAL_REWARDED_AD_ID || TEST_REWARDED_AD_ID,
+    get isNative() {
+      return !!getPlugin();
+    },
+    async showBanner() {
+      const ok = await ensureInit();
+      if (!ok) return { shown: false, mode: 'web_stub' };
+      const AdMob = getPlugin();
+      try {
+        await AdMob.showBanner({
+          adId: IS_TESTING_BANNER ? TEST_BANNER_AD_ID : REAL_BANNER_AD_ID,
+          isTesting: IS_TESTING_BANNER,
+          position: 'BOTTOM_CENTER',
+          margin: 0
+        });
+        return { shown: true, mode: IS_TESTING_BANNER ? 'test' : 'live' };
+      } catch (e) {
+        console.warn('Banner error', e);
+        return { shown: false, mode: 'error' };
+      }
+    },
+    async showRewardedAd(reason) {
+      const ok = await ensureInit();
+      if (!ok) return { rewarded: false, mode: 'web_stub', reason };
+      const AdMob = getPlugin();
+      try {
+        await AdMob.prepareRewardVideoAd({
+          adId: IS_TESTING_REWARDED ? TEST_REWARDED_AD_ID : REAL_REWARDED_AD_ID,
+          isTesting: IS_TESTING_REWARDED
+        });
+        const reward = await AdMob.showRewardVideoAd();
+        return { rewarded: !!reward, mode: IS_TESTING_REWARDED ? 'test' : 'live', reason };
+      } catch (e) {
+        console.warn('Rewarded ad error', e);
+        return { rewarded: false, mode: 'error', reason };
+      }
+    }
+  };
+})();

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chip-merge-v2';
+const CACHE_NAME = 'chip-merge-v2.1';
 const ASSETS = ['./', './index.html', './manifest.json', './ads-hook.js'];
 
 self.addEventListener('install', event => {
